@@ -197,7 +197,13 @@ export function ActivityEngine({
             disabled={isLocked}
             value={textAnswer}
             onChange={(e) => setTextAnswer(e.target.value)}
-            placeholder={isProjector ? 'Students enter missing words on their phones...' : 'Enter your answer'}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && canSubmit) {
+                e.preventDefault();
+                handleConfirmSubmit();
+              }
+            }}
+            placeholder={isProjector ? 'Students enter missing words on their phones...' : 'Type your answer and press Enter'}
             className="w-full min-h-[48px] px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600"
           />
         </div>

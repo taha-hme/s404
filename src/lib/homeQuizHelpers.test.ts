@@ -4,9 +4,12 @@ import { createDefaultLocalState, recordQuestionAttempt } from './localLeagueSto
 import {
   buildHomeworkExportFilename,
   formatStudentAnswerDisplay,
+  getAllQuestionPracticeItems,
   getAnswerDisplayForQuestion,
   getQuestionBackedPracticeItems,
+  paginateItems,
   selectSoloQuizQuestions,
+  shuffleItems,
 } from './homeQuizHelpers.ts';
 
 test('selectSoloQuizQuestions filters by unit and difficulty and respects count 5/10/15', () => {
@@ -71,6 +74,53 @@ test('selectSoloQuizQuestions prioritizes unattempted questions before already-m
   assert.equal(overlap.length, 0);
 });
 
+test('selectSoloQuizQuestions with shuffle preserves priority while varying question selection', () => {
+  const deterministicRng = (() => {
+    let seed = 42;
+    return () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+  })();
+
+  const shuffled = selectSoloQuizQuestions({
+    unitId: 'all',
+    difficulty: 'all',
+    count: 10,
+    shuffle: true,
+    rng: deterministicRng,
+  });
+  assert.equal(shuffled.length, 10);
+  assert.equal(new Set(shuffled.map((e) => e.question.id)).size, 10);
+
+  let state = createDefaultLocalState();
+  for (const entry of shuffled) {
+    const payload =
+      entry.question.activityType === 'multiple_choice'
+        ? String(entry.answerKey.correctOptionIndex ?? 0)
+        : entry.question.activityType === 'true_false'
+        ? String(Boolean(entry.answerKey.correctBoolean))
+        : entry.question.activityType === 'sentence_completion'
+        ? entry.answerKey.acceptedAnswers?.[0] ?? ''
+        : JSON.stringify(entry.answerKey.matchingPairs ?? {});
+    state = recordQuestionAttempt(state, {
+      questionId: entry.question.id,
+      answerPayload: payload,
+    }).state;
+  }
+
+  const nextShuffled = selectSoloQuizQuestions({
+    unitId: 'all',
+    difficulty: 'all',
+    count: 10,
+    questionAttempts: state.questionAttempts,
+    shuffle: true,
+    rng: deterministicRng,
+  });
+  const pickedIds = new Set(shuffled.map((e) => e.question.id));
+  assert.ok(nextShuffled.every((e) => !pickedIds.has(e.question.id)));
+});
+
 test('getQuestionBackedPracticeItems provides balanced extra auto-gradable items across Units 7-9', () => {
   const items = getQuestionBackedPracticeItems(1);
   assert.equal(items.length, 15);
@@ -78,6 +128,43 @@ test('getQuestionBackedPracticeItems provides balanced extra auto-gradable items
   assert.ok(items.some((i) => i.unitId === 'unit-8'));
   assert.ok(items.some((i) => i.unitId === 'unit-9'));
   assert.ok(items.every((i) => !i.question.teacherReviewed));
+});
+
+test('getAllQuestionPracticeItems surfaces all 408 questions including open-ended writing', () => {
+  const allItems = getAllQuestionPracticeItems();
+  assert.equal(allItems.length, 408);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-7').length, 136);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-8').length, 136);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-9').length, 136);
+  assert.equal(allItems.filter((i) => i.category === 'writing').length, 114);
+
+  const autoOnly = getAllQuestionPracticeItems({ includeTeacherReviewed: false });
+  assert.equal(autoOnly.length, 294);
+  assert.ok(autoOnly.every((i) => !i.question.teacherReviewed));
+});
+
+test('shuffleItems and paginateItems preserve elements and clamp page bounds cleanly', () => {
+  const source = [1, 2, 3, 4, 5, 6, 7];
+  const shuffled = shuffleItems(source, () => 0.25);
+  assert.deepEqual(source, [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(shuffled.length, source.length);
+  assert.deepEqual([...shuffled].sort((a, b) => a - b), source);
+
+  const pageTwo = paginateItems(source, 2, 5);
+  assert.deepEqual(pageTwo.items, [6, 7]);
+  assert.equal(pageTwo.page, 2);
+  assert.equal(pageTwo.totalPages, 2);
+  assert.equal(pageTwo.startIndex, 5);
+  assert.equal(pageTwo.endIndex, 7);
+
+  const clampedHigh = paginateItems(source, 99, 5);
+  assert.equal(clampedHigh.page, 2);
+  assert.deepEqual(clampedHigh.items, [6, 7]);
+
+  const empty = paginateItems([], 3, 5);
+  assert.equal(empty.page, 1);
+  assert.equal(empty.totalPages, 1);
+  assert.equal(empty.items.length, 0);
 });
 
 test('buildHomeworkExportFilename sanitizes student names cleanly', () => {

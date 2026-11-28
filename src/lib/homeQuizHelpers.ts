@@ -23,7 +23,7 @@ export interface QuestionBackedPracticeItem {
   question: Question;
   answerKey: AnswerKey;
   unitId: UnitId;
-  category: Exclude<PracticeCategory, 'writing'>;
+  category: PracticeCategory;
   title: string;
 }
 
@@ -51,12 +51,53 @@ export function getAllSeededQuestionEntries(): SeededQuestionEntry[] {
   return QUESTION_BANK_HYDRATED;
 }
 
+export function shuffleItems<T>(items: readonly T[], rng: () => number = Math.random): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+export function paginateItems<T>(
+  items: readonly T[],
+  page: number,
+  pageSize: number
+): {
+  items: T[];
+  page: number;
+  totalPages: number;
+  totalItems: number;
+  startIndex: number;
+  endIndex: number;
+} {
+  const safePageSize = Math.max(1, Math.floor(pageSize));
+  const totalItems = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
+  const safePage = Math.min(Math.max(1, Math.floor(page)), totalPages);
+  const startIndex = (safePage - 1) * safePageSize;
+  const sliced = items.slice(startIndex, startIndex + safePageSize);
+  return {
+    items: sliced,
+    page: safePage,
+    totalPages,
+    totalItems,
+    startIndex,
+    endIndex: startIndex + sliced.length,
+  };
+}
+
 export function selectSoloQuizQuestions(params: {
   unitId: UnitId | 'all';
   difficulty: QuestionDifficulty | 'all';
   count: 5 | 10 | 15;
   questionAttempts?: Record<string, LocalQuestionAttemptSummary>;
   includeOpenEnded?: boolean;
+  shuffle?: boolean;
+  rng?: () => number;
 }): SeededQuestionEntry[] {
   const pool = QUESTION_BANK_HYDRATED.map((entry) => entry.question).filter((q) =>
     params.includeOpenEnded ? true : !q.teacherReviewed
@@ -69,7 +110,8 @@ export function selectSoloQuizQuestions(params: {
 
   // Prioritize unattempted questions first, then previously missed questions, then solved questions
   const attempts = params.questionAttempts ?? {};
-  const ordered = [...filtered].sort((a, b) => {
+  const basePool = params.shuffle ? shuffleItems(filtered, params.rng) : filtered;
+  const ordered = [...basePool].sort((a, b) => {
     const attA = attempts[a.id];
     const attB = attempts[b.id];
     const rankA = !attA ? 0 : !attA.everCorrect ? 1 : 2;
@@ -79,19 +121,40 @@ export function selectSoloQuizQuestions(params: {
   });
 
   const pickedIds = pickBalancedQuestions(ordered, params.count);
-  return pickedIds
+  const pickedEntries = pickedIds
     .map((id) => QUESTION_ENTRY_BY_ID.get(id))
     .filter((entry): entry is SeededQuestionEntry => Boolean(entry));
+  return params.shuffle ? shuffleItems(pickedEntries, params.rng) : pickedEntries;
 }
 
-export function mapQuestionToPracticeCategory(
-  q: Question
-): Exclude<PracticeCategory, 'writing'> {
+export function mapQuestionToPracticeCategory(q: Question): PracticeCategory {
+  if (q.teacherReviewed || q.activityType === 'open_ended' || q.activityType === 'speaking_writing') {
+    return 'writing';
+  }
   if (q.activityType === 'sentence_completion') return 'sentence_completion';
   if (q.activityType === 'vocab_matching') return 'matching';
   if (q.skillTag === 'Reading' || q.activityType === 'true_false') return 'reading';
   if (q.skillTag === 'Vocabulary') return 'vocabulary';
   return 'grammar';
+}
+
+export function getAllQuestionPracticeItems(options?: {
+  includeTeacherReviewed?: boolean;
+}): QuestionBackedPracticeItem[] {
+  const includeTeacherReviewed = options?.includeTeacherReviewed ?? true;
+  return QUESTION_BANK_HYDRATED.filter((entry) =>
+    includeTeacherReviewed ? true : !entry.question.teacherReviewed
+  ).map((entry) => {
+    const q = entry.question;
+    return {
+      kind: 'question',
+      question: q,
+      answerKey: entry.answerKey,
+      unitId: (q.unitId as UnitId) ?? 'unit-7',
+      category: mapQuestionToPracticeCategory(q),
+      title: q.topicTag ? `${q.gameTemplate}: ${q.topicTag}` : q.gameTemplate,
+    };
+  });
 }
 
 /**

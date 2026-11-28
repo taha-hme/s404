@@ -56,6 +56,7 @@ export function SoloQuizView({
   const [difficulty, setDifficulty] = useState<QuestionDifficulty | 'all'>('all');
   const [count, setCount] = useState<5 | 10 | 15>(5);
   const [timerEnabled, setTimerEnabled] = useState<boolean>(false);
+  const [shuffleEnabled, setShuffleEnabled] = useState<boolean>(true);
 
   const [phase, setPhase] = useState<'setup' | 'active' | 'results'>('setup');
   const [quizEntries, setQuizEntries] = useState<SeededQuestionEntry[]>([]);
@@ -135,6 +136,7 @@ export function SoloQuizView({
       difficulty,
       count,
       questionAttempts: state.questionAttempts,
+      shuffle: shuffleEnabled,
     });
 
     if (selected.length === 0) {
@@ -305,25 +307,47 @@ export function SoloQuizView({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
-            <div>
-              <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                Question Timer
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+              <div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  Question Timer
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Optional countdown (30–60s).
+                </p>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Optional per-question countdown (30–60s depending on activity type).
-              </p>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium shrink-0">
+                <input
+                  type="checkbox"
+                  checked={timerEnabled}
+                  onChange={(e) => setTimerEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-blue-600 rounded"
+                />
+                <span>{timerEnabled ? 'On' : 'Off'}</span>
+              </label>
             </div>
-            <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={timerEnabled}
-                onChange={(e) => setTimerEnabled(e.target.checked)}
-                className="w-4 h-4 accent-blue-600 rounded"
-              />
-              <span>{timerEnabled ? 'On' : 'Off'}</span>
-            </label>
+
+            <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40">
+              <div>
+                <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Shuffle Questions
+                </div>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Randomize unattempted bank picks.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer text-sm font-medium shrink-0">
+                <input
+                  type="checkbox"
+                  checked={shuffleEnabled}
+                  onChange={(e) => setShuffleEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-blue-600 rounded"
+                />
+                <span>{shuffleEnabled ? 'On' : 'Off'}</span>
+              </label>
+            </div>
           </div>
 
           {setupError && (
@@ -334,7 +358,7 @@ export function SoloQuizView({
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Previously mastered questions earn 0 duplicate XP on repeat attempts.
+              New and unattempted questions are prioritized automatically.
             </span>
             <button
               type="button"
@@ -359,20 +383,26 @@ export function SoloQuizView({
         {/* Progress & Timer Header */}
         <div className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
               <Gamepad2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
               <span className="font-mono font-semibold tabular-nums">
-                Question {currentIndex + 1} / {quizEntries.length}
+                Question {currentIndex + 1} of {quizEntries.length}
               </span>
               {currentEntry.question.difficulty && (
-                <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                  {currentEntry.question.difficulty}
-                </span>
+                <>
+                  <span className="text-slate-400" aria-hidden="true">·</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {currentEntry.question.difficulty}
+                  </span>
+                </>
               )}
               {alreadyMastered && (
-                <span className="text-xs px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300">
-                  Previously mastered
-                </span>
+                <>
+                  <span className="text-slate-400" aria-hidden="true">·</span>
+                  <span className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    Previously mastered
+                  </span>
+                </>
               )}
             </div>
 

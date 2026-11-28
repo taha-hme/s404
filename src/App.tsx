@@ -2,22 +2,18 @@ import { useEffect, useState } from 'react';
 import { AppShell, type NavTab } from './components/AppShell';
 import { DashboardView } from './components/DashboardView';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { HomeworkView } from './components/HomeworkView';
 import { MyProgressView } from './components/MyProgressView';
 import { PracticeLabView } from './components/PracticeLabView';
 import { SoloQuizView } from './components/SoloQuizView';
-import { buildHomeworkExportFilename } from './lib/homeQuizHelpers';
 import {
   clearReviewedMistake,
   createDefaultLocalState,
-  exportHomeworkPayload,
   getBrowserLocalStorage,
   HOME_STORAGE_KEY,
   loadLocalState,
   recordCompletedQuiz,
   recordPracticeCompletion,
   recordQuestionAttempt,
-  restoreStudentBackup,
   saveLocalState,
   saveWritingDraft,
   updateStudentDisplayName,
@@ -26,26 +22,15 @@ import {
   type UnitId,
 } from './lib/localLeagueStore';
 
-function getInitialTheme(): 'light' | 'dark' {
-  try {
-    const saved = getBrowserLocalStorage()?.getItem('s404_theme');
-    return saved === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
+const THEME_STORAGE_KEY = 's404_theme';
 
 function AppContent() {
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => getInitialTheme());
-
-  const [initialLoad] = useState(() => loadLocalState(getBrowserLocalStorage()));
-  const [localState, setLocalState] = useState<LocalStudentState>(() => initialLoad.state);
-  const [loadStatus, setLoadStatus] = useState<LocalLoadStatus>(() => initialLoad.status);
-  const [storageNotice, setStorageNotice] = useState<string | null>(
-    () => initialLoad.error ?? null
-  );
+  const [initialLoad] = useState(() => loadLocalState());
+  const [localState, setLocalState] = useState<LocalStudentState>(initialLoad.state);
+  const [loadStatus, setLoadStatus] = useState<LocalLoadStatus>(initialLoad.status);
+  const [storageNotice, setStorageNotice] = useState<string | null>(initialLoad.error ?? null);
   const [storageAvailable, setStorageAvailable] = useState<boolean>(
-    () => getBrowserLocalStorage() !== null
+    initialLoad.status !== 'unavailable'
   );
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
@@ -53,7 +38,15 @@ function AppContent() {
   const [practiceUnitFilter, setPracticeUnitFilter] = useState<UnitId | 'all'>('all');
   const [focusMistakesToken, setFocusMistakesToken] = useState<number>(0);
 
-  // Theme sync
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+
   useEffect(() => {
     const root = document.documentElement;
     if (theme === 'dark') {
@@ -62,20 +55,23 @@ function AppContent() {
       root.classList.remove('dark');
     }
     try {
-      getBrowserLocalStorage()?.setItem('s404_theme', theme);
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
-      // Ignore theme storage failures when browser storage is disabled
+      // ignore
     }
   }, [theme]);
 
   const commitState = (nextState: LocalStudentState) => {
     setLocalState(nextState);
-    const storage = getBrowserLocalStorage();
-    setStorageAvailable(storage !== null);
-    const saved = saveLocalState(nextState, storage);
-    if (!saved.ok) {
-      setStorageNotice(saved.error ?? 'Unable to persist progress in browser storage.');
+    const saveRes = saveLocalState(nextState);
+    if (!saveRes.ok) {
+      setStorageAvailable(false);
+      setStorageNotice(
+        saveRes.error ??
+          'Browser storage is unavailable right now. Changes stay active in memory during this session.'
+      );
     } else {
+      setStorageAvailable(true);
       setLoadStatus('ok');
       setStorageNotice(null);
     }
@@ -106,6 +102,7 @@ function AppContent() {
     commitState(res.state);
     return {
       isCorrect: res.isCorrect,
+      needsManualReview: res.needsManualReview,
       xpEarnedDelta: res.xpEarnedDelta,
       correctAnswerDisplay: res.correctAnswerDisplay,
       explanation: res.explanation,
@@ -130,37 +127,6 @@ function AppContent() {
 
   const handleClearMistake = (questionId: string) => {
     commitState(clearReviewedMistake(localState, questionId));
-  };
-
-  const handleRestoreBackup = (rawJson: string) => {
-    const storage = getBrowserLocalStorage();
-    const res = restoreStudentBackup(rawJson, {
-      confirmReplace: true,
-      storage,
-    });
-    if (!res.ok || !res.state) {
-      return { ok: false, error: res.error ?? 'Unable to restore backup.' };
-    }
-    setLocalState(res.state);
-    setStorageAvailable(storage !== null);
-    setLoadStatus('ok');
-    setStorageNotice(null);
-    return { ok: true };
-  };
-
-  const handleExportBackup = () => {
-    const payload = exportHomeworkPayload(localState);
-    const jsonText = JSON.stringify(payload, null, 2);
-    const filename = buildHomeworkExportFilename(localState.studentName);
-    const blob = new Blob([jsonText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   const handleClearCorruptedStorage = () => {
@@ -198,7 +164,6 @@ function AppContent() {
             setActiveTab('progress');
             setFocusMistakesToken((t) => t + 1);
           }}
-          onExportBackup={handleExportBackup}
           onClearCorruptedStorage={handleClearCorruptedStorage}
         />
       )}
@@ -241,10 +206,6 @@ function AppContent() {
             setActiveTab('quiz');
           }}
         />
-      )}
-
-      {activeTab === 'homework' && (
-        <HomeworkView state={localState} onRestoreBackup={handleRestoreBackup} />
       )}
     </AppShell>
   );

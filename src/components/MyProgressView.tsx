@@ -484,12 +484,12 @@ export function MyProgressView({
         <section className="lg:col-span-6 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-4">
           <h3 className="font-display text-lg font-semibold flex items-center gap-2">
             <FileText className="w-4 h-4 text-violet-500" />
-            Practice & Writing History
+            Practice & Writing Notebook
           </h3>
 
           {practiceRecords.length === 0 && writingRecords.length === 0 ? (
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              No practice submissions or writing responses saved yet.
+              No completed practice checks or writing responses saved yet.
             </p>
           ) : (
             <div className="space-y-3 max-h-[420px] overflow-y-auto">
