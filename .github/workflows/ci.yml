@@ -37,8 +37,14 @@ jobs:
       - name: Verify GitHub Pages bundle outputs
         run: |
           test -f dist/index.html
+          test -f dist/404.html
+          test -f dist/.nojekyll
           test -f dist/manifest.webmanifest
           test -f dist/sw.js
+          test -f dist/favicon.svg
+          test -f dist/icons/icon-192.png
+          test -f dist/icons/icon-512.png
           grep -q '/s404/' dist/index.html
           grep -q '"/s404/"' dist/manifest.webmanifest
+          grep -q '/s404/icons/icon-192.png' dist/manifest.webmanifest
           grep -q '@S404_PRECACHE_ASSETS' dist/sw.js

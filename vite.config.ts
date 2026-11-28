@@ -107,6 +107,12 @@ export default defineConfig(({ command, mode }) => {
               );
             fs.writeFileSync(swPath, swSource, 'utf8');
           }
+
+          const indexPath = path.resolve(distDir, 'index.html');
+          if (fs.existsSync(indexPath)) {
+            fs.copyFileSync(indexPath, path.resolve(distDir, '404.html'));
+          }
+          fs.writeFileSync(path.resolve(distDir, '.nojekyll'), '', 'utf8');
         },
       },
     ],
