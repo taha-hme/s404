@@ -118,7 +118,7 @@ export default defineConfig(({ command, mode }) => {
             if (id.includes('node_modules/react') || id.includes('node_modules/react-dom')) {
               return 'vendor-react';
             }
-            if (id.includes('node_modules/motion') || id.includes('node_modules/lucide-react')) {
+            if (id.includes('node_modules/lucide-react')) {
               return 'vendor-ui';
             }
             if (id.includes('/src/data/')) {

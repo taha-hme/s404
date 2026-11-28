@@ -24,15 +24,6 @@ function isWithinBase(pathname) {
   return pathname.startsWith(BASE_PATH) || pathname === baseWithoutSlash;
 }
 
-function isExcludedPath(pathname) {
-  return (
-    pathname.startsWith('/api/') ||
-    pathname.startsWith(`${BASE_PATH}api/`) ||
-    pathname.startsWith('/auth/') ||
-    pathname.startsWith(`${BASE_PATH}auth/`)
-  );
-}
-
 self.addEventListener('install', (event) => {
   const urlsToPrecache = Array.from(
     new Set([ROOT_URL, ...PRECACHE_ASSETS.map((asset) => new URL(asset, SCOPE_URL).href)])
@@ -83,7 +74,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || !isWithinBase(url.pathname) || isExcludedPath(url.pathname)) {
+  if (url.origin !== self.location.origin || !isWithinBase(url.pathname)) {
     return;
   }
 
