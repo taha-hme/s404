@@ -1031,7 +1031,7 @@ export function PracticeLabView({
               );
             }
 
-            // Question-bank item (supports all 408 questions)
+            // Question-bank item (supports all seeded questions)
             const item = card.item;
             const q = item.question;
             const attempt: LocalQuestionAttemptSummary | undefined = state.questionAttempts[q.id];

@@ -19,6 +19,8 @@ export const HOME_STATE_SCHEMA_VERSION = 1;
 export const HOMEWORK_EXPORT_APP_ID = 's404-english-league-home';
 export const HOMEWORK_EXPORT_SCHEMA_VERSION = 1;
 export const MAX_HOMEWORK_IMPORT_BYTES = 2 * 1024 * 1024; // 2 MB
+export const DAILY_XP_GOAL_OPTIONS = [50, 100, 150, 200] as const;
+export const DEFAULT_DAILY_XP_GOAL = 100;
 
 export type UnitId = 'unit-7' | 'unit-8' | 'unit-9';
 export type LastActivityKind = 'quiz' | 'practice' | 'writing' | 'review';
@@ -112,6 +114,8 @@ export interface LocalStudentState {
   schemaVersion: typeof HOME_STATE_SCHEMA_VERSION;
   studentName: string;
   xp: number;
+  dailyXpGoal: number;
+  dailyXpHistory: Record<string, number>;
   currentStreak: number;
   bestStreak: number;
   lastPracticeDate: string | null;
@@ -147,6 +151,34 @@ export interface LocalStudentProgressSummary {
   completedUnits: UnitId[];
   unlockedBadgeCount: number;
   pendingMistakeCount: number;
+}
+
+export interface ActivityStreakDay {
+  dateKey: string;
+  label: string;
+  fullLabel: string;
+  active: boolean;
+  quizCount: number;
+  practiceCount: number;
+  isToday: boolean;
+}
+
+export interface ActivityStreakSummary {
+  currentStreak: number;
+  bestStreak: number;
+  activeToday: boolean;
+  totalActiveDays: number;
+  lastActiveDate: string | null;
+  recentDays: ActivityStreakDay[];
+}
+
+export interface DailyXpGoalProgress {
+  todayXp: number;
+  targetXp: number;
+  remainingXp: number;
+  percent: number;
+  isGoalMet: boolean;
+  bonusXp: number;
 }
 
 export type LocalLoadStatus =
@@ -336,6 +368,8 @@ export function createDefaultLocalState(now: Date = new Date()): LocalStudentSta
     schemaVersion: HOME_STATE_SCHEMA_VERSION,
     studentName: 'Student',
     xp: 0,
+    dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
+    dailyXpHistory: {},
     currentStreak: 0,
     bestStreak: 0,
     lastPracticeDate: null,
@@ -365,6 +399,21 @@ export function normalizeLocalState(raw: unknown, now: Date = new Date()): Local
 
   const studentName = clampText(raw.studentName, MAX_STUDENT_NAME_LEN, 'Student') || 'Student';
   const xp = clampNonNegativeInt(raw.xp);
+  const rawGoal = clampNonNegativeInt(raw.dailyXpGoal, 5000);
+  const dailyXpGoal = rawGoal >= 10 ? rawGoal : DEFAULT_DAILY_XP_GOAL;
+  const dailyXpHistory: Record<string, number> = {};
+  if (isPlainObject(raw.dailyXpHistory)) {
+    const entries = Object.entries(raw.dailyXpHistory)
+      .filter(([key]) => isValidLocalDateKey(key))
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-90);
+    for (const [dateKey, val] of entries) {
+      const amount = clampNonNegativeInt(val);
+      if (amount > 0) {
+        dailyXpHistory[dateKey] = amount;
+      }
+    }
+  }
   const currentStreak = clampNonNegativeInt(raw.currentStreak, MAX_STREAK);
   const bestStreak = Math.max(currentStreak, clampNonNegativeInt(raw.bestStreak, MAX_STREAK));
   const lastPracticeDate = isValidLocalDateKey(raw.lastPracticeDate) ? raw.lastPracticeDate : null;
@@ -560,6 +609,8 @@ export function normalizeLocalState(raw: unknown, now: Date = new Date()): Local
     schemaVersion: HOME_STATE_SCHEMA_VERSION,
     studentName,
     xp,
+    dailyXpGoal,
+    dailyXpHistory,
     currentStreak,
     bestStreak,
     lastPracticeDate,
@@ -737,6 +788,125 @@ export function applyDailyStreak(state: LocalStudentState, now: Date = new Date(
   };
 }
 
+const SHORT_WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+const FULL_WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+function parseTimestampToLocalDateKey(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.trim().length === 0) return null;
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  return getLocalDateKey(new Date(ms));
+}
+
+export function computeActivityStreak(
+  history: Pick<LocalStudentState, 'quizHistory' | 'practiceHistory'>,
+  now: Date = new Date()
+): ActivityStreakSummary {
+  const referenceNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const todayKey = getLocalDateKey(referenceNow)!;
+  const yesterdayKey = getPreviousLocalDateKey(todayKey)!;
+
+  const dayStats = new Map<string, { quizzes: number; practices: number }>();
+
+  const bumpDay = (dateKey: string | null, kind: 'quizzes' | 'practices') => {
+    if (!dateKey) return;
+    const entry = dayStats.get(dateKey) ?? { quizzes: 0, practices: 0 };
+    entry[kind] += 1;
+    dayStats.set(dateKey, entry);
+  };
+
+  for (const quiz of history.quizHistory) {
+    bumpDay(parseTimestampToLocalDateKey(quiz.completedAt), 'quizzes');
+  }
+
+  for (const practice of Object.values(history.practiceHistory)) {
+    const practiceDayKeys = new Set<string>();
+    const submittedKey = parseTimestampToLocalDateKey(practice.submittedAt);
+    const updatedKey = parseTimestampToLocalDateKey(practice.updatedAt);
+    if (submittedKey) practiceDayKeys.add(submittedKey);
+    if (updatedKey) practiceDayKeys.add(updatedKey);
+    for (const dayKey of practiceDayKeys) {
+      bumpDay(dayKey, 'practices');
+    }
+  }
+
+  const validDayKeys = [...dayStats.keys()].filter((key) => key <= todayKey).sort();
+  const validDaySet = new Set(validDayKeys);
+
+  let bestStreak = 0;
+  let running = 0;
+  let prevKey: string | null = null;
+  for (const key of validDayKeys) {
+    if (prevKey && getPreviousLocalDateKey(key) === prevKey) {
+      running += 1;
+    } else {
+      running = 1;
+    }
+    if (running > bestStreak) {
+      bestStreak = running;
+    }
+    prevKey = key;
+  }
+
+  const activeToday = validDaySet.has(todayKey);
+  let cursor: string | null = activeToday
+    ? todayKey
+    : validDaySet.has(yesterdayKey)
+    ? yesterdayKey
+    : null;
+  let currentStreak = 0;
+  while (cursor && validDaySet.has(cursor)) {
+    currentStreak += 1;
+    cursor = getPreviousLocalDateKey(cursor);
+  }
+
+  const todayMidnight = new Date(
+    referenceNow.getFullYear(),
+    referenceNow.getMonth(),
+    referenceNow.getDate()
+  );
+  const recentDays: ActivityStreakDay[] = [];
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const d = new Date(todayMidnight);
+    d.setDate(todayMidnight.getDate() + offset);
+    const key = getLocalDateKey(d)!;
+    const stats = dayStats.get(key);
+    const dow = d.getDay();
+    recentDays.push({
+      dateKey: key,
+      label: SHORT_WEEKDAY_LABELS[dow],
+      fullLabel: `${FULL_WEEKDAY_NAMES[dow]}, ${SHORT_MONTH_NAMES[d.getMonth()]} ${d.getDate()}`,
+      active: Boolean(stats),
+      quizCount: stats?.quizzes ?? 0,
+      practiceCount: stats?.practices ?? 0,
+      isToday: key === todayKey,
+    });
+  }
+
+  return {
+    currentStreak,
+    bestStreak,
+    activeToday,
+    totalActiveDays: validDayKeys.length,
+    lastActiveDate: validDayKeys.length > 0 ? validDayKeys[validDayKeys.length - 1] : null,
+    recentDays,
+  };
+}
+
 export function evaluateBadgeMilestones(
   state: LocalStudentState,
   now: Date = new Date()
@@ -820,6 +990,97 @@ export function updateStudentDisplayName(
   };
 }
 
+function recordDailyXpDelta(
+  dailyXpHistory: Record<string, number>,
+  xpDelta: number,
+  now: Date
+): Record<string, number> {
+  if (!Number.isFinite(xpDelta) || xpDelta <= 0) {
+    return dailyXpHistory;
+  }
+  const todayKey = getLocalDateKey(now);
+  if (!todayKey) return dailyXpHistory;
+  const nextAmount = Math.min(
+    MAX_NUMERIC_STAT,
+    (dailyXpHistory[todayKey] ?? 0) + Math.round(xpDelta)
+  );
+  const next = {
+    ...dailyXpHistory,
+    [todayKey]: nextAmount,
+  };
+  const keys = Object.keys(next).sort();
+  if (keys.length > 90) {
+    for (const oldKey of keys.slice(0, keys.length - 90)) {
+      delete next[oldKey];
+    }
+  }
+  return next;
+}
+
+export function updateDailyXpGoal(
+  state: LocalStudentState,
+  goal: number,
+  now: Date = new Date()
+): LocalStudentState {
+  const cleaned = Math.round(Number(goal));
+  const nextGoal =
+    Number.isFinite(cleaned) && cleaned >= 10 && cleaned <= 5000
+      ? cleaned
+      : DEFAULT_DAILY_XP_GOAL;
+  return {
+    ...state,
+    dailyXpGoal: nextGoal,
+    updatedAt: safeIsoNow(now),
+  };
+}
+
+export function computeDailyXpGoalProgress(
+  state: Pick<
+    LocalStudentState,
+    'dailyXpGoal' | 'dailyXpHistory' | 'questionAttempts' | 'practiceHistory'
+  >,
+  now: Date = new Date()
+): DailyXpGoalProgress {
+  const referenceNow = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const todayKey = getLocalDateKey(referenceNow)!;
+  const targetXp =
+    Number.isFinite(state.dailyXpGoal) && state.dailyXpGoal >= 10
+      ? Math.round(state.dailyXpGoal)
+      : DEFAULT_DAILY_XP_GOAL;
+
+  const recordedToday = clampNonNegativeInt(state.dailyXpHistory?.[todayKey] ?? 0);
+
+  // Fallback for legacy or imported states without dailyXpHistory populated for today
+  let fallbackToday = 0;
+  for (const att of Object.values(state.questionAttempts)) {
+    if (parseTimestampToLocalDateKey(att.lastAttemptAt) === todayKey) {
+      fallbackToday += clampNonNegativeInt(att.xpAwarded, 10000);
+    }
+  }
+  for (const prac of Object.values(state.practiceHistory)) {
+    const subKey = parseTimestampToLocalDateKey(prac.submittedAt);
+    const updKey = parseTimestampToLocalDateKey(prac.updatedAt);
+    if (subKey === todayKey || updKey === todayKey) {
+      fallbackToday += clampNonNegativeInt(prac.xpAwarded, 1000);
+    }
+  }
+
+  const todayXp = Math.max(recordedToday, fallbackToday);
+  const remainingXp = Math.max(0, targetXp - todayXp);
+  const percent = Math.min(100, Math.round((todayXp / targetXp) * 100));
+  const isGoalMet = todayXp >= targetXp;
+  const bonusXp = Math.max(0, todayXp - targetXp);
+
+  return {
+    todayXp,
+    targetXp,
+    remainingXp,
+    percent,
+    isGoalMet,
+    bonusXp,
+  };
+}
+
 export function awardLocalXp(
   state: LocalStudentState,
   pointsDelta: number,
@@ -830,6 +1091,8 @@ export function awardLocalXp(
   return {
     ...state,
     xp: nextXp,
+    dailyXpHistory:
+      safeDelta > 0 ? recordDailyXpDelta(state.dailyXpHistory, safeDelta, now) : state.dailyXpHistory,
     updatedAt: safeIsoNow(now),
   };
 }
@@ -931,6 +1194,7 @@ export function recordQuestionAttempt(
   let nextState: LocalStudentState = {
     ...state,
     xp: Math.min(MAX_NUMERIC_STAT, state.xp + xpEarnedDelta),
+    dailyXpHistory: recordDailyXpDelta(state.dailyXpHistory, xpEarnedDelta, now),
     totalAnswered: state.totalAnswered + (graded.needsManualReview ? 0 : 1),
     correctCount: state.correctCount + (!graded.needsManualReview && graded.isCorrect ? 1 : 0),
     questionAttempts: {
@@ -1113,6 +1377,7 @@ export function recordPracticeCompletion(
   let nextState: LocalStudentState = {
     ...state,
     xp: Math.min(MAX_NUMERIC_STAT, state.xp + xpEarnedDelta),
+    dailyXpHistory: recordDailyXpDelta(state.dailyXpHistory, xpEarnedDelta, now),
     totalAnswered: state.totalAnswered + (checked.needsTeacherReview ? 0 : 1),
     correctCount: state.correctCount + (!checked.needsTeacherReview && checked.isCorrect ? 1 : 0),
     practiceHistory: {

@@ -5,9 +5,9 @@ import { GAME_TEMPLATES, normalizeAnswerText } from '../lib/leagueRules.ts';
 
 const UNITS = ['unit-7', 'unit-8', 'unit-9'] as const;
 
-test('question bank has at least 400 original questions and 17 per (unit, gameTemplate) cell', () => {
-  assert.equal(UNIT_EXPANSION_QUESTIONS.length, 400);
-  assert.equal(ALL_SEEDED_QUESTIONS.length, 408);
+test('question bank has 496 expansion questions (504 total) and 21 per (unit, gameTemplate) cell', () => {
+  assert.equal(UNIT_EXPANSION_QUESTIONS.length, 496);
+  assert.equal(ALL_SEEDED_QUESTIONS.length, 504);
 
   const cellCounts = new Map<string, number>();
   for (const unit of UNITS) {
@@ -24,7 +24,7 @@ test('question bank has at least 400 original questions and 17 per (unit, gameTe
 
   for (const [key, count] of cellCounts.entries()) {
     assert.ok(count >= 15, `Cell ${key} has only ${count} questions (expected >= 15)`);
-    assert.equal(count, 17, `Cell ${key} count mismatch: ${count}`);
+    assert.equal(count, 21, `Cell ${key} count mismatch: ${count}`);
   }
 });
 
@@ -61,16 +61,16 @@ test('difficulty distribution matches ~25% Easy / ~50% Medium / ~25% Hard', () =
   for (const { question } of ALL_SEEDED_QUESTIONS) {
     counts[question.difficulty!] += 1;
   }
-  assert.equal(counts.Easy, 102);
-  assert.equal(counts.Medium, 204);
-  assert.equal(counts.Hard, 102);
+  assert.equal(counts.Easy, 126);
+  assert.equal(counts.Medium, 252);
+  assert.equal(counts.Hard, 126);
 
   for (const unit of UNITS) {
     const uCounts = { Easy: 0, Medium: 0, Hard: 0 };
     for (const { question } of ALL_SEEDED_QUESTIONS.filter((item) => item.question.unitId === unit)) {
       uCounts[question.difficulty!] += 1;
     }
-    assert.deepEqual(uCounts, { Easy: 34, Medium: 68, Hard: 34 }, `Unit ${unit} difficulty imbalance`);
+    assert.deepEqual(uCounts, { Easy: 42, Medium: 84, Hard: 42 }, `Unit ${unit} difficulty imbalance`);
   }
 });
 

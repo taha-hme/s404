@@ -16,6 +16,7 @@ import {
   recordQuestionAttempt,
   saveLocalState,
   saveWritingDraft,
+  updateDailyXpGoal,
   updateStudentDisplayName,
   type LocalLoadStatus,
   type LocalStudentState,
@@ -79,6 +80,10 @@ function AppContent() {
 
   const handleUpdateName = (name: string) => {
     commitState(updateStudentDisplayName(localState, name));
+  };
+
+  const handleUpdateDailyXpGoal = (goal: number) => {
+    commitState(updateDailyXpGoal(localState, goal));
   };
 
   const handleCommitQuiz = (params: {
@@ -151,6 +156,7 @@ function AppContent() {
           loadStatus={loadStatus}
           storageNotice={storageNotice}
           onUpdateName={handleUpdateName}
+          onUpdateDailyXpGoal={handleUpdateDailyXpGoal}
           onNavigate={setActiveTab}
           onStartUnitQuiz={(uId) => {
             setQuizUnitFilter(uId);

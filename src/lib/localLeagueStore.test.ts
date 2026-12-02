@@ -7,7 +7,10 @@ import {
   applyDailyStreak,
   awardLocalXp,
   clearReviewedMistake,
+  computeActivityStreak,
+  computeDailyXpGoalProgress,
   createDefaultLocalState,
+  DEFAULT_DAILY_XP_GOAL,
   evaluateBadgeMilestones,
   exportHomeworkPayload,
   getLocalDateKey,
@@ -28,6 +31,7 @@ import {
   saveLocalState,
   saveWritingDraft,
   type StorageLike,
+  updateDailyXpGoal,
   updateStudentDisplayName,
 } from './localLeagueStore.ts';
 
@@ -719,3 +723,141 @@ test('21-22. inspectHomeworkSubmission never mutates localStorage; restoreStuden
   assert.equal(loadLocalState(storage).state.studentName, 'Kian');
   assert.equal(loadLocalState(storage).state.xp, mc.question.points);
 });
+
+// 23. Activity streak computed from recordCompletedQuiz & recordPracticeCompletion history
+test('23. computeActivityStreak derives consecutive active days, grace window, bestStreak, and 7-day strip from quiz and practice history', () => {
+  const mc = ALL_SEEDED_QUESTIONS.find((s) => s.question.activityType === 'multiple_choice')!;
+  const autoExercises = SAMPLE_PRACTICE_EXERCISES.filter(
+    (e) => !e.requiresTeacherReview && typeof e.correctAnswer === 'string'
+  );
+  const prac1 = autoExercises[0];
+  const prac2 = autoExercises[1];
+
+  const day1 = new Date(2026, 10, 29, 9, 0, 0);
+  const day2 = new Date(2026, 10, 30, 14, 0, 0);
+  const day3 = new Date(2026, 11, 1, 18, 0, 0);
+  const day3Later = new Date(2026, 11, 1, 21, 0, 0);
+  const day4 = new Date(2026, 11, 2, 10, 0, 0);
+  const day6 = new Date(2026, 11, 4, 10, 0, 0);
+
+  let state = createDefaultLocalState(day1);
+  assert.equal(computeActivityStreak(state, day1).currentStreak, 0);
+  assert.equal(computeActivityStreak(state, day1).bestStreak, 0);
+  assert.equal(computeActivityStreak(state, day1).recentDays.length, 7);
+
+  // Day 1: practice completion
+  state = recordPracticeCompletion(state, {
+    exerciseId: prac1.id,
+    response: prac1.correctAnswer!,
+    now: day1,
+  }).state;
+
+  // Day 2: completed quiz
+  state = recordCompletedQuiz(state, {
+    quizId: 'quiz-day2',
+    unitId: 'unit-7',
+    gameTemplate: 'Grammar Royale',
+    items: [{ questionId: mc.question.id, answerPayload: getCorrectPayloadForSeed(mc) }],
+    now: day2,
+  }).state;
+
+  // Day 3: both a quiz and a practice completion on the same day should still count as 1 day
+  state = recordPracticeCompletion(state, {
+    exerciseId: prac2.id,
+    response: prac2.correctAnswer!,
+    now: day3,
+  }).state;
+  state = recordCompletedQuiz(state, {
+    quizId: 'quiz-day3',
+    unitId: 'unit-8',
+    gameTemplate: 'Grammar Royale',
+    items: [{ questionId: mc.question.id, answerPayload: getCorrectPayloadForSeed(mc) }],
+    now: day3Later,
+  }).state;
+
+  const activeOnDay3 = computeActivityStreak(state, day3Later);
+  assert.equal(activeOnDay3.currentStreak, 3);
+  assert.equal(activeOnDay3.bestStreak, 3);
+  assert.equal(activeOnDay3.activeToday, true);
+  assert.equal(activeOnDay3.totalActiveDays, 3);
+  assert.equal(activeOnDay3.recentDays[6].active, true);
+  assert.equal(activeOnDay3.recentDays[6].quizCount, 1);
+  assert.equal(activeOnDay3.recentDays[6].practiceCount, 1);
+
+  // Day 4 before completing today's work keeps 3-day streak via yesterday grace window
+  const pendingOnDay4 = computeActivityStreak(state, day4);
+  assert.equal(pendingOnDay4.currentStreak, 3);
+  assert.equal(pendingOnDay4.bestStreak, 3);
+  assert.equal(pendingOnDay4.activeToday, false);
+
+  // Day 6 (skipped Day 4 and Day 5) resets currentStreak to 0 while preserving bestStreak = 3
+  const brokenOnDay6 = computeActivityStreak(state, day6);
+  assert.equal(brokenOnDay6.currentStreak, 0);
+  assert.equal(brokenOnDay6.bestStreak, 3);
+  assert.equal(brokenOnDay6.activeToday, false);
+});
+
+// 24. Daily XP goal tracker calculations and target adjustments
+test('24. computeDailyXpGoalProgress tracks daily XP, meets target, resets on new day, and updates goal cleanly', () => {
+  const mc = ALL_SEEDED_QUESTIONS.find((s) => s.question.activityType === 'multiple_choice')!;
+  const autoEx = SAMPLE_PRACTICE_EXERCISES.find(
+    (e) => !e.requiresTeacherReview && typeof e.correctAnswer === 'string'
+  )!;
+
+  const day1 = new Date(2026, 11, 1, 10, 0, 0);
+  const day2 = new Date(2026, 11, 2, 9, 0, 0);
+
+  let state = createDefaultLocalState(day1);
+  assert.equal(state.dailyXpGoal, DEFAULT_DAILY_XP_GOAL);
+
+  const emptyGoal = computeDailyXpGoalProgress(state, day1);
+  assert.equal(emptyGoal.todayXp, 0);
+  assert.equal(emptyGoal.targetXp, 100);
+  assert.equal(emptyGoal.percent, 0);
+  assert.equal(emptyGoal.isGoalMet, false);
+
+  // Set custom target of 50 XP
+  state = updateDailyXpGoal(state, 50, day1);
+  assert.equal(state.dailyXpGoal, 50);
+
+  // Earn practice XP on day1
+  const pracRes = recordPracticeCompletion(state, {
+    exerciseId: autoEx.id,
+    response: autoEx.correctAnswer!,
+    now: day1,
+  });
+  state = pracRes.state;
+  assert.ok(pracRes.xpEarnedDelta > 0);
+
+  // Earn quiz XP on day1 to meet/exceed 50 XP goal
+  state = recordCompletedQuiz(state, {
+    quizId: 'quiz-goal-1',
+    unitId: 'unit-7',
+    gameTemplate: 'Grammar Royale',
+    items: [{ questionId: mc.question.id, answerPayload: getCorrectPayloadForSeed(mc) }],
+    now: day1,
+  }).state;
+
+  const metGoal = computeDailyXpGoalProgress(state, day1);
+  assert.equal(metGoal.todayXp, state.xp);
+  assert.equal(metGoal.isGoalMet, metGoal.todayXp >= 50);
+  if (metGoal.todayXp >= 50) {
+    assert.equal(metGoal.percent, 100);
+    assert.equal(metGoal.remainingXp, 0);
+    assert.equal(metGoal.bonusXp, metGoal.todayXp - 50);
+  }
+
+  // Raising target above todayXp switches isGoalMet back to false
+  state = updateDailyXpGoal(state, 200, day1);
+  const higherGoal = computeDailyXpGoalProgress(state, day1);
+  assert.equal(higherGoal.isGoalMet, false);
+  assert.equal(higherGoal.remainingXp, 200 - higherGoal.todayXp);
+
+  // New day resets todayXp to 0 while keeping selected dailyXpGoal
+  const nextDayGoal = computeDailyXpGoalProgress(state, day2);
+  assert.equal(nextDayGoal.todayXp, 0);
+  assert.equal(nextDayGoal.targetXp, 200);
+  assert.equal(nextDayGoal.percent, 0);
+  assert.equal(nextDayGoal.isGoalMet, false);
+});
+

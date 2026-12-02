@@ -5,18 +5,24 @@ import {
   Award,
   BookOpen,
   Check,
+  CheckCircle2,
   Clock,
   Flame,
   Gamepad2,
   Pencil,
   RotateCcw,
+  Sparkles,
   Target,
   Trophy,
   X,
 } from 'lucide-react';
+import { ALL_SEEDED_QUESTIONS } from '../data/questionBank';
 import { INITIAL_UNITS } from '../data/seedContent';
 import { formatShortDate } from '../lib/homeQuizHelpers';
 import {
+  computeActivityStreak,
+  computeDailyXpGoalProgress,
+  DAILY_XP_GOAL_OPTIONS,
   getStudentProgressSummary,
   type LocalLoadStatus,
   type LocalStudentState,
@@ -29,6 +35,7 @@ interface DashboardViewProps {
   loadStatus: LocalLoadStatus;
   storageNotice: string | null;
   onUpdateName: (name: string) => void;
+  onUpdateDailyXpGoal?: (goal: number) => void;
   onNavigate: (tab: NavTab) => void;
   onStartUnitQuiz: (unitId: UnitId) => void;
   onStartUnitPractice: (unitId: UnitId) => void;
@@ -41,6 +48,7 @@ export function DashboardView({
   loadStatus,
   storageNotice,
   onUpdateName,
+  onUpdateDailyXpGoal,
   onNavigate,
   onStartUnitQuiz,
   onStartUnitPractice,
@@ -51,6 +59,14 @@ export function DashboardView({
   const [nameDraft, setNameDraft] = useState(state.studentName);
 
   const summary = getStudentProgressSummary(state);
+  const streak = computeActivityStreak({
+    quizHistory: state.quizHistory,
+    practiceHistory: state.practiceHistory,
+  });
+  const dailyGoal = computeDailyXpGoalProgress(state);
+  const ringRadius = 38;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset = ringCircumference * (1 - dailyGoal.percent / 100);
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,8 +160,9 @@ export function DashboardView({
           )}
 
           <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            Build mastery across Upper-Intermediate Units 7–9 with quick timed quizzes, 408+
-            interactive practice exercises, and targeted mistake review.
+            Build mastery across Upper-Intermediate Units 7–9 with quick timed quizzes,{' '}
+            {ALL_SEEDED_QUESTIONS.length} interactive practice exercises, and targeted mistake
+            review.
           </p>
         </div>
 
@@ -195,14 +212,78 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-1">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Daily Streak</div>
-          <div className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white inline-flex items-center gap-2">
-            {summary.currentStreak}
-            <Flame className="w-5 h-5 text-violet-500" />
+        <div
+          data-testid="dashboard-streak-card"
+          className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-2"
+        >
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              Daily Streak
+            </div>
+            <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+              Best {streak.bestStreak}d
+            </span>
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            Best streak: {summary.bestStreak} {summary.bestStreak === 1 ? 'day' : 'days'}
+
+          <div className="flex items-baseline gap-1.5">
+            <span
+              data-testid="streak-count"
+              className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white"
+            >
+              {streak.currentStreak}
+            </span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              {streak.currentStreak === 1 ? 'day' : 'days'}
+            </span>
+            <Flame
+              className={`w-4 h-4 self-center ml-0.5 ${
+                streak.currentStreak > 0
+                  ? streak.activeToday
+                    ? 'text-violet-500'
+                    : 'text-amber-500'
+                  : 'text-slate-400 dark:text-slate-600'
+              }`}
+            />
+          </div>
+
+          <div className="text-xs text-slate-500 dark:text-slate-400">
+            {streak.currentStreak === 0
+              ? streak.bestStreak > 0
+                ? 'Start a new streak today'
+                : 'Finish a quiz or practice'
+              : streak.activeToday
+              ? 'Active today'
+              : 'Complete 1 activity today'}
+          </div>
+
+          <div
+            className="grid grid-cols-7 gap-1 pt-0.5"
+            aria-label="Last 7 days of quiz and practice activity"
+          >
+            {streak.recentDays.map((day) => {
+              const summaryTitle = day.active
+                ? `${day.fullLabel}: ${day.quizCount} quiz${day.quizCount === 1 ? '' : 'zes'}, ${day.practiceCount} practice`
+                : `${day.fullLabel}: No activity`;
+              return (
+                <div
+                  key={day.dateKey}
+                  title={summaryTitle}
+                  aria-label={summaryTitle}
+                  data-active={day.active ? 'true' : 'false'}
+                  className={`h-6 rounded-md flex items-center justify-center text-[10px] font-mono font-semibold transition-colors ${
+                    day.active
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
+                  } ${
+                    day.isToday
+                      ? 'ring-1 ring-offset-1 ring-blue-500 dark:ring-offset-[#0F172A]'
+                      : ''
+                  }`}
+                >
+                  {day.label}
+                </div>
+              );
+            })}
           </div>
         </div>
 
@@ -351,8 +432,152 @@ export function DashboardView({
           </section>
         </div>
 
-        {/* Right Column: Mistake Review + Badges */}
+        {/* Right Column: Daily XP Goal + Mistake Review + Badges */}
         <div className="lg:col-span-5 space-y-6">
+          <section
+            data-testid="daily-xp-goal-card"
+            data-goal-met={dailyGoal.isGoalMet ? 'true' : 'false'}
+            className={`p-6 rounded-2xl border transition-colors space-y-4 ${
+              dailyGoal.isGoalMet
+                ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/40 dark:bg-emerald-950/20'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A]'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-lg font-semibold flex items-center gap-2">
+                <Target
+                  className={`w-4 h-4 ${
+                    dailyGoal.isGoalMet
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-blue-600 dark:text-blue-400'
+                  }`}
+                />
+                Daily XP Goal
+              </h3>
+
+              {onUpdateDailyXpGoal && (
+                <div
+                  className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800"
+                  role="group"
+                  aria-label="Daily XP target options"
+                >
+                  {DAILY_XP_GOAL_OPTIONS.map((option) => {
+                    const active = dailyGoal.targetXp === option;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onUpdateDailyXpGoal(option)}
+                        className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold transition-colors ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {option}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-5">
+              <div
+                className={`relative w-24 h-24 shrink-0 rounded-full ${
+                  dailyGoal.isGoalMet ? 'ring-4 ring-emerald-500/15' : ''
+                }`}
+              >
+                <svg
+                  viewBox="0 0 96 96"
+                  className="w-24 h-24 -rotate-90"
+                  role="img"
+                  aria-label={`Daily XP progress: ${dailyGoal.todayXp} of ${dailyGoal.targetXp} XP (${dailyGoal.percent}%)`}
+                >
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r={ringRadius}
+                    fill="none"
+                    strokeWidth="8"
+                    className="text-slate-200 dark:text-slate-800"
+                    stroke="currentColor"
+                  />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r={ringRadius}
+                    fill="none"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    stroke="currentColor"
+                    className={`transition-all duration-500 ease-out ${
+                      dailyGoal.isGoalMet
+                        ? 'text-emerald-500 dark:text-emerald-400'
+                        : 'text-blue-600 dark:text-blue-500'
+                    }`}
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  {dailyGoal.isGoalMet ? (
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-0.5"
+                    />
+                  ) : null}
+                  <span
+                    data-testid="daily-xp-percent"
+                    className={`font-mono text-sm font-bold tabular-nums leading-none ${
+                      dailyGoal.isGoalMet
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {dailyGoal.percent}%
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex items-baseline gap-1.5">
+                  <span
+                    data-testid="daily-xp-earned"
+                    className="font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white"
+                  >
+                    {dailyGoal.todayXp}
+                  </span>
+                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    / {dailyGoal.targetXp} XP today
+                  </span>
+                </div>
+
+                {dailyGoal.isGoalMet ? (
+                  <div
+                    role="status"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-300/70 dark:border-emerald-700/70 text-emerald-800 dark:text-emerald-200 text-xs font-semibold"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      Daily goal met!
+                      {dailyGoal.bonusXp > 0 ? ` +${dailyGoal.bonusXp} bonus XP` : ''}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                      {dailyGoal.remainingXp} XP
+                    </span>{' '}
+                    left to hit today&apos;s target.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+
           <section className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-display text-lg font-semibold flex items-center gap-2">

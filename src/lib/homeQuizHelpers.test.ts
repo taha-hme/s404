@@ -130,16 +130,16 @@ test('getQuestionBackedPracticeItems provides balanced extra auto-gradable items
   assert.ok(items.every((i) => !i.question.teacherReviewed));
 });
 
-test('getAllQuestionPracticeItems surfaces all 408 questions including open-ended writing', () => {
+test('getAllQuestionPracticeItems surfaces all 504 questions including open-ended writing', () => {
   const allItems = getAllQuestionPracticeItems();
-  assert.equal(allItems.length, 408);
-  assert.equal(allItems.filter((i) => i.unitId === 'unit-7').length, 136);
-  assert.equal(allItems.filter((i) => i.unitId === 'unit-8').length, 136);
-  assert.equal(allItems.filter((i) => i.unitId === 'unit-9').length, 136);
-  assert.equal(allItems.filter((i) => i.category === 'writing').length, 114);
+  assert.equal(allItems.length, 504);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-7').length, 168);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-8').length, 168);
+  assert.equal(allItems.filter((i) => i.unitId === 'unit-9').length, 168);
+  assert.equal(allItems.filter((i) => i.category === 'writing').length, 120);
 
   const autoOnly = getAllQuestionPracticeItems({ includeTeacherReviewed: false });
-  assert.equal(autoOnly.length, 294);
+  assert.equal(autoOnly.length, 384);
   assert.ok(autoOnly.every((i) => !i.question.teacherReviewed));
 });
 
