@@ -12,7 +12,7 @@
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/leagueRules.test.ts src/data/questionBank.test.ts src/lib/localLeagueStore.test.ts src/lib/homeQuizHelpers.test.ts src/lib/pwa.test.ts"
+    "test": "tsx --test src/lib/leagueRules.test.ts src/data/questionBank.test.ts src/lib/localLeagueStore.test.ts src/lib/homeQuizHelpers.test.ts src/lib/pwa.test.ts src/game/wordBlitzEngine.test.ts src/game/skyDashEngine.test.ts src/game/linguaSprintEngine.test.ts"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

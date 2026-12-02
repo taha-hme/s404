@@ -10,10 +10,12 @@ import {
   Flame,
   Gamepad2,
   Pencil,
+  Rocket,
   RotateCcw,
   Sparkles,
   Target,
   Trophy,
+  Wind,
   X,
 } from 'lucide-react';
 import { ALL_SEEDED_QUESTIONS } from '../data/questionBank';
@@ -37,6 +39,7 @@ interface DashboardViewProps {
   onUpdateName: (name: string) => void;
   onUpdateDailyXpGoal?: (goal: number) => void;
   onNavigate: (tab: NavTab) => void;
+  onLaunchGame?: (game: 'word-blitz' | 'sky-dash' | 'lingua-sprint') => void;
   onStartUnitQuiz: (unitId: UnitId) => void;
   onStartUnitPractice: (unitId: UnitId) => void;
   onOpenMistakeReview: () => void;
@@ -50,6 +53,7 @@ export function DashboardView({
   onUpdateName,
   onUpdateDailyXpGoal,
   onNavigate,
+  onLaunchGame,
   onStartUnitQuiz,
   onStartUnitPractice,
   onOpenMistakeReview,
@@ -99,8 +103,8 @@ export function DashboardView({
       )}
 
       {/* Primary Welcome & Action Banner */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="space-y-2.5 max-w-2xl">
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-6 sm:p-8 flex flex-col gap-5">
+        <div className="space-y-2.5 max-w-3xl">
           <div className="text-xs font-medium text-blue-600 dark:text-blue-400">
             S404 — The English League · Units 7–9
           </div>
@@ -166,7 +170,7 @@ export function DashboardView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => onNavigate('quiz')}
@@ -178,11 +182,116 @@ export function DashboardView({
 
           <button
             type="button"
+            data-testid="dashboard-play-arcade"
+            onClick={() => (onLaunchGame ? onLaunchGame('word-blitz') : onNavigate('arcade'))}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-sky-300 dark:border-sky-700/80 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-800 dark:text-sky-200 text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+          >
+            <Rocket className="w-4 h-4" />
+            Word Blitz
+          </button>
+
+          <button
+            type="button"
+            data-testid="dashboard-play-skydash"
+            onClick={() => (onLaunchGame ? onLaunchGame('sky-dash') : onNavigate('arcade'))}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Wind className="w-4 h-4" />
+            Sky Dash
+          </button>
+
+          <button
+            type="button"
+            data-testid="dashboard-play-phrase-sprint"
+            onClick={() => (onLaunchGame ? onLaunchGame('lingua-sprint') : onNavigate('arcade'))}
+            className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#58CC02] hover:bg-[#61DA04] text-white text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap shadow-sm cursor-pointer"
+          >
+            <Flame className="w-4 h-4" />
+            Phrase Sprint
+          </button>
+
+          <button
+            type="button"
             onClick={() => onNavigate('practice')}
-            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+            className="min-h-[46px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
           >
             Open Practice Lab
             <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </section>
+
+      {/* Study Arcade Quick-Launch (All 3 Mini-Games Visible on Home) */}
+      <section
+        data-testid="dashboard-arcade-strip"
+        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F172A] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Gamepad2 className="w-5 h-5 text-sky-500" />
+              Study Arcade · 3 Mini-Games
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Practice Units 7–9 vocabulary &amp; grammar with quick 2D arcade drills and Duolingo-style challenges.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('arcade')}
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+          >
+            Open full Arcade
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <button
+            type="button"
+            onClick={() => (onLaunchGame ? onLaunchGame('lingua-sprint') : onNavigate('arcade'))}
+            className="p-4 rounded-xl border-2 border-[#58CC02]/50 bg-emerald-50/60 dark:bg-emerald-950/25 hover:border-[#58CC02] text-left transition-colors flex flex-col justify-between gap-2 cursor-pointer"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+                <Flame className="w-4 h-4 text-[#58CC02]" />
+                Phrase Sprint
+              </span>
+              <span className="text-[11px] font-bold uppercase tracking-wide text-[#46A302] dark:text-[#78E828]">
+                New
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Duolingo-style rounds: match word pairs, build sentences from tiles, and stack streak XP.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (onLaunchGame ? onLaunchGame('sky-dash') : onNavigate('arcade'))}
+            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 hover:border-amber-400 text-left transition-colors flex flex-col justify-between gap-2 cursor-pointer"
+          >
+            <div className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+              <Wind className="w-4 h-4 text-amber-500" />
+              Sky Dash
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Jump for the upper gate or glide low to complete each sentence card on the fly.
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => (onLaunchGame ? onLaunchGame('word-blitz') : onNavigate('arcade'))}
+            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 hover:border-sky-400 text-left transition-colors flex flex-col justify-between gap-2 cursor-pointer"
+          >
+            <div className="font-display font-bold text-base text-slate-900 dark:text-white inline-flex items-center gap-1.5">
+              <Rocket className="w-4 h-4 text-sky-500" />
+              Word Blitz
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Read the white clue card and shoot or collect the matching word capsule in 2D space.
+            </p>
           </button>
         </div>
       </section>

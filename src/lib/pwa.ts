@@ -58,7 +58,17 @@ export async function registerAppServiceWorker(env: ServiceWorkerEnv = {}): Prom
   const win = env.windowObj ?? (typeof window !== 'undefined' ? window : undefined);
   const doc = env.documentObj ?? (typeof document !== 'undefined' ? document : undefined);
 
-  if (!isProd || !nav || !('serviceWorker' in nav) || !nav.serviceWorker) {
+  if (!isProd) {
+    if (nav && 'serviceWorker' in nav && nav.serviceWorker && typeof nav.serviceWorker.getRegistrations === 'function') {
+      void nav.serviceWorker
+        .getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => undefined);
+    }
+    return undefined;
+  }
+
+  if (!nav || !('serviceWorker' in nav) || !nav.serviceWorker) {
     return undefined;
   }
 

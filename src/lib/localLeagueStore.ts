@@ -23,7 +23,7 @@ export const DAILY_XP_GOAL_OPTIONS = [50, 100, 150, 200] as const;
 export const DEFAULT_DAILY_XP_GOAL = 100;
 
 export type UnitId = 'unit-7' | 'unit-8' | 'unit-9';
-export type LastActivityKind = 'quiz' | 'practice' | 'writing' | 'review';
+export type LastActivityKind = 'quiz' | 'practice' | 'writing' | 'review' | 'arcade';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -588,7 +588,7 @@ export function normalizeLocalState(raw: unknown, now: Date = new Date()): Local
 
   let lastActivity: LocalLastActivity | null = null;
   if (isPlainObject(raw.lastActivity)) {
-    const validKinds: LastActivityKind[] = ['quiz', 'practice', 'writing', 'review'];
+    const validKinds: LastActivityKind[] = ['quiz', 'practice', 'writing', 'review', 'arcade'];
     const kind = validKinds.includes(raw.lastActivity.kind as LastActivityKind)
       ? (raw.lastActivity.kind as LastActivityKind)
       : 'practice';

@@ -7,10 +7,11 @@ import {
   HardDrive,
   Home,
   Moon,
+  Rocket,
   Sun,
 } from 'lucide-react';
 
-export type NavTab = 'home' | 'quiz' | 'practice' | 'progress';
+export type NavTab = 'home' | 'quiz' | 'practice' | 'arcade' | 'progress';
 
 interface AppShellProps {
   activeTab: NavTab;
@@ -26,6 +27,7 @@ const HOME_NAV: Array<{ id: NavTab; label: string; shortLabel: string; icon: typ
   { id: 'home', label: 'Home', shortLabel: 'Home', icon: Home },
   { id: 'quiz', label: 'Solo Quiz', shortLabel: 'Quiz', icon: Gamepad2 },
   { id: 'practice', label: 'Practice', shortLabel: 'Practice', icon: BookOpen },
+  { id: 'arcade', label: 'Arcade', shortLabel: 'Arcade', icon: Rocket },
   { id: 'progress', label: 'My Progress', shortLabel: 'Progress', icon: Award },
 ];
 
@@ -70,7 +72,10 @@ export function AppShell({
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                <span className="flex-1 text-left">{item.label}</span>
+                {item.id === 'arcade' && (
+                  <span className="font-mono text-[11px] font-semibold opacity-80">3</span>
+                )}
               </button>
             );
           })}
@@ -142,10 +147,10 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (4 spacious tabs) */}
+      {/* Mobile Bottom Navigation (5 responsive tabs) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-2 flex items-center justify-around"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 bg-white/95 dark:bg-[#0B1120]/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-1.5 flex items-center justify-between gap-1"
       >
         {HOME_NAV.map((item) => {
           const Icon = item.icon;
@@ -156,14 +161,14 @@ export function AppShell({
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(item.id)}
-              className={`min-h-[44px] min-w-[60px] px-3 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`min-h-[44px] min-w-0 flex-1 px-1 py-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                 active
                   ? 'text-blue-600 dark:text-blue-400'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Icon className="w-4 h-4" />
-              <span className="whitespace-nowrap">{item.shortLabel}</span>
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="whitespace-nowrap truncate max-w-full">{item.shortLabel}</span>
             </button>
           );
         })}
